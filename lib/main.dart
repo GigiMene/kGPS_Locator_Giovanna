@@ -1,8 +1,12 @@
+
 import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_device_compass/flutter_device_compass.dart';
+
 import 'package:flutter/material.dart';
+import 'package:kgps_locator_giovanna/models/waypoint.dart';
+import 'package:kgps_locator_giovanna/widgets/compass.dart';
 import 'package:kgps_locator_giovanna/models/waypoint.dart';
 import 'package:kgps_locator_giovanna/widgets/compass.dart';
 
@@ -17,17 +21,17 @@ class KGpsLocatorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'KGPS-Locator',
+      title: 'kGPS-Locator',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         useMaterial3: true,
       ),
       home: const HomePage(),
-    );
+      );
+    }
   }
-}
 
-class HomePage extends StatefulWidget{
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
   @override
@@ -35,19 +39,124 @@ class HomePage extends StatefulWidget{
 }
 
 class _HomePageState extends State<HomePage> {
-    //dados ficticios para teste
+  //Dados fictícios para gaveta 2.
   double? latitude;
-  double? longitude; 
-  double? altitude ;
+  double? longitude;
+  double? altitude;
   double heading = 0.0;
 
-  String gpsStatus = 'Aguardando GPS...';
-  String compassStatus = 'Aguardando bússola...';
+  String gpsStatus = "Aguardando GPS...";
+  String compassStatus = "Aguardando Bússola...";
 
   StreamSubscription<Position>? gpsSubscription;
   StreamSubscription<CompassEvent>? compassSubscription;
 
   Waypoint? navegandoPara;
+
+  final List<Waypoint> waypoints = [
+  const Waypoint(nome: 'WP001', latitude: -23.164281, longitude: -45.896756),
+  const Waypoint(nome: 'WP002', latitude: -23.189425, longitude: -46.026272),
+  const Waypoint(nome: 'WP003', latitude: -23.811881, longitude: -45.396372),
+  ];
+
+  Future<void> iniciarGPS() async {
+    try {
+      final servicoAtivo = await Geolocator.isLocationServiceEnabled();
+
+      if (!servicoAtivo) {
+        setState(() {
+          gpsStatus = 'Ative a localização do dispositivo.';
+        });
+
+        return;
+
+      }
+
+      var permissao = await Geolocator.checkPermission();
+
+      if (permissao == LocationPermission.denied) {
+        permissao = await Geolocator.requestPermission();
+      }
+
+      if (permissao == LocationPermission.denied ||
+          permissao == LocationPermission.deniedForever) {
+        setState(() {
+          gpsStatus = 'Permissão de localização não concedida.';
+        });
+        return;
+      }
+
+    gpsSubscription =
+      Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 1,
+        ),
+      ).listen(
+        (Position position) {
+          if (!mounted) return;
+
+          setState(() {
+            latitude = position.latitude;
+            longitude = position.longitude;
+            altitude = position.altitude;
+            gpsStatus = 'GPS ativo';
+          });
+        },
+        onError: (Object error) {
+          if (!mounted) return;
+
+          setState(() {
+            gpsStatus = 'Erro ao obter localização.';
+          });
+
+          debugPrint('Erro GPS: $error');
+        },
+      );
+    }catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        gpsStatus = 'Falha ao iniciar GPS.';
+      });
+
+      debugPrint('Falha GPS: $e');
+    }
+  }
+
+  void iniciarBussola() {
+    compassSubscription = FlutterCompass.events?.listen(
+      (CompassEvent event) {
+        if (!mounted) return;
+
+        if (event.heading == null) {
+          setState(() {
+            compassStatus = 'Sensor de Bússola indisponível.';
+          });
+          return;
+        }
+        setState(() {
+          heading = event.heading!;
+          compassStatus = "Bússola ativa.";
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        
+        setState(() {
+          compassStatus = "Erro no sensor de bússola.";
+        });
+
+        debugPrint("Erro bússola: $error");
+      },
+    );
+
+    if (compassSubscription == null) {
+      setState(() {
+        compassStatus = 'Sensor de bússola indisponível.';
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -65,126 +174,17 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  Future<void> iniciarGPS() async{
-    try{
-      final servicoAtivo = await Geolocator.isLocationServiceEnabled();
-
-      if(!servicoAtivo){
-        setState(() {
-          gpsStatus = 'Serviço de localização desativado';
-        });
-        return;
-      }
-
-      var permissao = await Geolocator.checkPermission();
-
-      if (permissao == LocationPermission.denied) {
-        permissao = await Geolocator.requestPermission();
-      }
-
-      if (permissao == LocationPermission.denied ||
-          permissao == LocationPermission.deniedForever) {
-        setState(() {
-          gpsStatus = 'Permissão de localização negada';
-        });
-        return;
-      }
-
-      gpsSubscription =
-          Geolocator.getPositionStream(
-            locationSettings : const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: 1,
-            ),
-          ).listen(
-            (Position position){
-              if (!mounted) return;
-
-              setState(() {
-                latitude = position.latitude;
-                longitude = position.longitude;
-                altitude = position.altitude;
-                gpsStatus = 'GPS ativo';
-              });
-            },
-            onError: (Object error){
-              if (!mounted) return;
-
-              setState(() {
-                gpsStatus = 'Erro ao obter localização: $error';
-              });
-
-              debugPrint('Erro ao obter localização: $error');
-            },
-          );
-
-    } catch (e){
-      if (!mounted) return;
-
-      setState(() {
-        gpsStatus = 'Erro ao iniciar GPS: $e';
-      });
-
-      debugPrint('Erro ao iniciar GPS: $e');
-    }
-  }
-
-
-
-  void iniciarBussola(){
-    compassSubscription = FlutterCompass.events?.listen(
-      (CompassEvent event){
-        if (!mounted) return;
-
-        if(event.heading == null){
-          setState((){
-            compassStatus = 'Bússola não disponível';
-          });
-          return;
-        }
-
-        setState(() {
-          heading = event.heading!;
-          compassStatus = 'Bússola ativa';
-        });
-      },
-      onError: (Object error){
-        if (!mounted) return;
-
-        setState(() {
-          compassStatus = 'Erro ao obter bússola: $error';
-        });
-
-        debugPrint('Erro ao obter bússola: $error');
-      },
-    );
-
-    if(compassSubscription == null){
-      setState(() {
-        compassStatus = 'Bússola não disponível';
-      });
-    }
-  }
-
-
-
-  final List<Waypoint> waypoints = [
-    const Waypoint(nome: 'WP001', latitude: -23.2048746, longitude: -46.1559800),
-    const Waypoint(nome: 'WP002', latitude: -23.2058746, longitude: -46.1569800),
-    const Waypoint(nome: 'WP003', latitude: -23.2068746, longitude: -46.1579800),
-  ];
-
   void navegarPara(Waypoint waypoint) {
-    print('Navegando para: ${waypoint.nome}');
+    print('Você acionou o navegar para ${waypoint.nome}');
 
     setState(() {
-      navegandoPara = waypoint;
+        navegandoPara = waypoint;
     });
   }
 
   void pararNavegacao() {
-    if(navegandoPara != null){
-      print('Parando navegação para: ${navegandoPara!.nome}');
+    if (navegandoPara != null){
+      print('Você parou o navegar para ${navegandoPara!.nome}');
     }
 
     setState(() {
@@ -192,130 +192,130 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-    Future<void> adicionarWaypoint() async {
+  Future<void> adicionarWaypoint() async {
 
-      if(latitude == null || longitude == null){
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Localização atual não disponível.'),
-          ),
-        );
-        return;
-      }
+    //verifica se o gps já forneceu uma posição válida.
+    if (latitude == null || longitude == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aguardando posição GPS para cadastrar Waypoint.'),
+        ),
+      );
+      return;
+    }
+  
 
-      final formKey = GlobalKey<FormState>();
-      String nomeNovoWaypoint = '';
+  final formKey = GlobalKey<FormState>();
+  String nomeNovoWaypoint = '';
 
+    //Abre o formulário e aguarda o nome informado.
+    final String? nome = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Novo waypoint'),
 
-          final String? nome = await showDialog<String>(
-            context: context,
-            builder: (dialogContext){
-              return AlertDialog{
-                title: const Text ('Novo Waypont'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              autofocus: true,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
 
-                content: Form(
-                  key: formKey,
-                  child: TextFormField(
-                    autofocus: true,
-                    maxLength: 40,
-                    textCapitalization: TextCapitalization.words,
-
-                    decoration: const InputDecoration(
-                      labelText: 'Nome do waypoint',
-                      hintText: 'Digite o nome do waypoint',
-                      border: OutlineInputBorder(),
-                    ),
-
-                    validator: (value){
-                      if(value == null || value.trim().isEmpty){
-                        return 'Por favor, insira um nome.';
-                      }
-                      return null;
-                    },
-                    onChanged: (value){
-                      nomeNovoWaypoint = value;
-                    },
-                  ),
-                );
-
-                actions: [
-                  TextButton(
-                    onPressed: (){
-                      Navigator.of(dialogContext).pop();
-                    },
-                    child: const Text('Cancelar'),
-                  ),
-
-                  ElevatedButton(
-                    onPressed: (){
-                      if(formKey.currentState!.validate()){
-                        Navigator.of(dialogContext).pop(nomeNovoWaypoint.trim());
-                      }
-                    },
-                    child: const Text('Adicionar'),
-                  ),
-                ];
-              };
-            },
-          );
-
-          if (!mounted || nome ==null) return;
-
-          final double? latAtual = latitude;
-          final double? lonAtual = longitude;
-
-          if (latAtual == null || lonAtual == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Localização atual não disponível.'),
+              decoration: const InputDecoration(
+                labelText: 'Nome',
+                hintText: 'Ex.: Entrada principal',
+                border: OutlineInputBorder(),
               ),
-            );
-            return;
-          }
 
-          final novoWaypoint = Waypoint(
-            nome: nome,
-            latitude: latAtual,
-            longitude: lonAtual,
-          );
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Informe o nome do Waypoint';
+                }
+                return null;
+              },
+              onChanged: (value) {
+                nomeNovoWaypoint = value;
+              },
+            ),
+          ),
 
-          setState(() {
-            waypoints.add(novoWaypoint);
-          });
+          actions: [
+            TextButton(onPressed: () {
+              Navigator.of(dialogContext).pop();
+            },
+            child: const Text('Cancelar'),
+            ),
 
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Waypoint "${novoWaypoint.nome}" adicionado com sucesso!')));
-
-  void excluirWaypoint(Waypoint waypoint){
-    setState((){
-      waypoints.remove(waypoint);
-
-      if(identical(navegandoPara, waypoint)){
-        navegandoPara = null;
-      }
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Waypoint "${waypoint.nome}" excluído com sucesso!'),
-        duration: const Duration(seconds: 2)
-      ),
+            ElevatedButton(onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.of(dialogContext).pop(nomeNovoWaypoint.trim());
+              }
+            },
+            child: const Text('Salvar'),
+            ),
+          ],
+        );
+      },
     );
+
+    //O usuário pode ter cancelado o diálogo.
+    if (!mounted || nome == null) return;
+
+    final double? latAtual = latitude;
+    final double? lonAtual = longitude;
+
+    if (latAtual == null || lonAtual == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Posição GPS indisponível.')),
+      );
+      return;
+    }
+    
+    final novoWaypoint = Waypoint(
+      nome: nome,
+      latitude: latAtual,
+      longitude: lonAtual,
+      );
+
+      setState(() {
+        waypoints.add(novoWaypoint);
+      });
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Waypoint "$nome" cadastrado.')));
   }
 
+    //Captura a posição mais recente disponível.
+    void excluirWaypoint(Waypoint waypoint) {
+      setState(() {
+        waypoints.remove(waypoint);
+          // Se o waypoint excluído estiver em navegação,
+        // encerra a navegação automaticamente.
+      if (identical(navegandoPara, waypoint)) {
+        navegandoPara = null;
+      }});
+      ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Waypoint "${waypoint.nome}" excluído.',
+        ),
+        duration: const Duration(seconds: 2),
+        ),
+      );
+    }
 
   @override
-  Widget build(BuildContext context){
+  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('kGPS-Locator')),
       body: SafeArea(
         child: Column(
-          children:[
+          children: [
             const SizedBox(height: 12),
 
             Compass(heading: heading),
-
+            
             const SizedBox(height: 8),
 
             Text(
@@ -339,107 +339,112 @@ class _HomePageState extends State<HomePage> {
       ),
 
       floatingActionButton: navegandoPara != null
-          ? FloatingActionButton.extended(
-            onPressed: pararNavegacao,
-            icon: const Icon(Icons.stop),
-            label: const Text('STOP'),
-            )
-            : null,
+      ? FloatingActionButton.extended(
+        onPressed: pararNavegacao,
+        icon: const Icon(Icons.stop),
+        label: const Text('STOP'),
+      )
+      : null,
 
-        bottomNavigationBar: Padding(
-          padding: const EdgeInsets.all(12),
-          child: FilledButton.icon(
-            onPressed: adicionarWaypoint,
-            icon: const Icon(Icons.add_location_alt),
-            label: const Text('Adicionar Waypoint'),
-          ),
-        ),
-    );
-  }
-
-  Widget _buildLocationInfo(){
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal:16),
-      child: Card(
-        child:Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              _infoRow('Latitude', '${latitude?.toStringAsFixed(6)}°'),
-              _infoRow('Longitude', '${longitude?.toStringAsFixed(6)}°'),
-              _infoRow('Altitude', '${altitude?.toStringAsFixed(1)} m'),
-            ],
-          ),
-        ),
+    bottomNavigationBar: Padding(
+      padding: const EdgeInsets.all(12),
+      child: FilledButton.icon(
+        onPressed: adicionarWaypoint,
+        icon: const Icon(Icons.add_location_alt),
+        label: const Text('Add Waypoint'),
       ),
-    );
-  }
+    ),
+  );
+}
 
-  Widget _buildNavigationInfo(){
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      child:Padding(
-        padding: const EdgeInsets.all(12),
+Widget _buildLocationInfo() {
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Card(
+      child: Padding(
+        padding:  const EdgeInsets.all(12),
         child: Column(
           children: [
-            const Text(
-              'Navegando para:',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(navegandoPara!.nome, style: const TextStyle(fontSize: 20)),
-            const SizedBox(height: 4),
-            const Text('Azimute: --°     Distância: --m'),
+            _infoRow('Latitude', '${latitude?.toStringAsFixed(6)}°'),
+            _infoRow('Longitude', '${longitude?.toStringAsFixed(6)}°'),
+            _infoRow('Altitude',
+            altitude == null ? '--' : '${altitude!.toStringAsFixed(1)} m',
+          ),
+          const SizedBox(height: 8),
+          Text(gpsStatus),
+          const SizedBox(height: 8),
+          Text(compassStatus),
           ],
         ),
       ),
-    );
-  }
+    )
+  );
+}
 
-  Widget _buildWaypointList(){
-    return ListView.builder(
-      itemCount: waypoints.length,
-      itemBuilder: (context,index){
-        final waypoint = waypoints[index];
-
-        return Dismissible(
-          key: ValueKey(waypoint.nome),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
-            child: const Icon(Icons.delete, size: 30),
-          ),
-          onDismissed: (_){
-            excluirWaypoint(waypoint);
-          },
-          child: ListTile(
-            leading: const Icon(Icons.location_on),
-            title: Text(waypoint.nome),
-            subtitle: Text(
-              '${waypoint.latitude.toStringAsFixed(6)},'
-              '${waypoint.longitude.toStringAsFixed(6)},'
-            ),
-            onLongPress: (){
-              navegarPara(waypoint);
-            },
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _infoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+Widget _buildNavigationInfo() {
+  return Card(
+    margin: const EdgeInsets.symmetric(horizontal: 16),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
         children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-          Text(value),
+          const Text(
+            'NAVEGANDO PARA',
+            style: TextStyle(fontWeight: FontWeight.bold)
+          ),
+          const SizedBox(height: 4),
+          Text(navegandoPara!.nome, style: const TextStyle(fontSize: 20)),
+          const SizedBox(height: 4),
+          const Text('Azimute: --°   Distância: --m'),
         ],
-      ),
-    );
-  }
+      )
+    ),
+  );
+}
+
+Widget _buildWaypointList() {
+  return ListView.builder(
+    itemCount: waypoints.length,
+    itemBuilder: (context, index) {
+      final waypoint = waypoints[index];
+
+      return Dismissible(
+        key: ValueKey(waypoint.nome),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 20),
+          child: const Icon(Icons.delete, size: 30),
+        ),
+        onDismissed: (_) {
+          excluirWaypoint(waypoint);
+        },
+        child: ListTile(
+          leading: const Icon(Icons.location_on),
+          title: Text(waypoint.nome),
+          subtitle: Text(
+            '${waypoint.latitude.toStringAsFixed(6)},'
+            '${waypoint.longitude.toStringAsFixed(6)},'
+          ),
+          onLongPress: () {
+            navegarPara(waypoint);
+          },
+        ),
+      );
+    },
+  );
+}
+
+Widget _infoRow(String label, String value) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text(value),
+      ],
+    ),
+  );
 }
 }
